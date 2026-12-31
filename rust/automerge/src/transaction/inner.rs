@@ -911,6 +911,33 @@ impl TransactionInner {
         )
     }
 
+    /// Marks what the deletes `self.pending[first..]` delete, one pass per
+    /// column: `succ` holds their successor links in ascending position, as
+    /// the op set was before any of them, and `links` how many each has.
+    fn link_deletes(
+        &mut self,
+        doc: &mut Automerge,
+        first: usize,
+        succ: &[(SuccInsert, SuccKind)],
+        links: &[usize],
+    ) {
+        if succ.is_empty() {
+            return;
+        }
+        let mut undo = doc.ops_mut().add_succ_many(succ).into_iter().enumerate();
+        for (op, &n) in self.pending[first..].iter_mut().zip(links) {
+            op.undo = undo
+                .by_ref()
+                .take(n)
+                .map(|(before, mut u)| {
+                    // the links put in before it moved it along
+                    u.succ.sub_pos += before;
+                    u
+                })
+                .collect();
+        }
+    }
+
     fn inner_splice(
         &mut self,
         doc: &mut Automerge,
@@ -994,15 +1021,19 @@ impl TransactionInner {
             0
         };
 
-        // delete `del` items - performing the query for each one
+        // delete `del` items: each is found in the op set as it stands, one
+        // after another, and the columns then change once for all of them
         let mut delete_index = index + inserted_width;
         let mut deleted: usize = 0;
+        let first = self.pending.len();
+        let mut succ: Vec<(SuccInsert, SuccKind)> = Vec::new();
+        // how many of `succ` belong to each op from `first` on
+        let mut links: Vec<usize> = Vec::new();
         while deleted < (del as usize) {
-            // TODO: could do this with a single custom query
-
-            let query =
-                doc.ops()
-                    .seek_ops_by_index(&obj.id, delete_index, seq_type, self.scope.as_ref());
+            let at = delete_index + deleted;
+            let query = doc
+                .ops()
+                .seek_ops_by_index(&obj.id, at, seq_type, self.scope.as_ref());
 
             let step = if let Some(op) = query.ops.last() {
                 op.width(seq_type, doc.text_encoding())
@@ -1010,27 +1041,35 @@ impl TransactionInner {
                 break;
             };
 
+            // nothing without a width is found by an index
+            debug_assert!(step > 0);
+
             // if we delete in the middle of a multi-character
             // move cursor to the next character
-            if query.index < delete_index {
-                delete_index = query.index + step;
+            if query.index < at {
+                delete_index = query.index + step - deleted;
                 continue;
             }
 
-            let query_elemid = query.elemid().ok_or(AutomergeError::InvalidIndex(index))?;
-            let mut op = self.next_delete(obj, delete_index, query_elemid, &query.ops);
-            let ops_pos = query
+            let Some(query_elemid) = query.elemid() else {
+                self.link_deletes(doc, first, &succ, &links);
+                return Err(AutomergeError::InvalidIndex(index));
+            };
+            let op = self.next_delete(obj, delete_index, query_elemid, &query.ops);
+            let ops_pos: Vec<SuccInsert> = query
                 .ops
                 .iter()
                 .map(|o| o.add_succ(op.id(), None))
-                .collect::<Vec<_>>();
-
-            op.undo = doc.ops_mut().add_succ_with_undo(&ops_pos);
+                .collect();
+            links.push(ops_pos.len());
+            let kinds = SuccKind::of(&ops_pos);
+            succ.extend(ops_pos.into_iter().zip(kinds));
 
             deleted += step;
 
             self.pending.push(op);
         }
+        self.link_deletes(doc, first, &succ, &links);
 
         if deleted > 0 && patch_log.is_active() {
             patch_log.delete_seq(obj.id, delete_index, deleted);
