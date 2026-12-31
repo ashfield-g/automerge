@@ -1141,7 +1141,7 @@ impl OpSet {
     /// counts it: the marks begun and not ended in the ops before it,
     /// from the text and mark indexes, without walking those ops.
     /// [`None`] past the text's end, or where no mark holds once unmarks
-    /// are taken out (galatea issue 14404).
+    /// are taken out.
     pub(crate) fn text_marks_at_fast(&self, obj: &ObjId, index: usize) -> Option<Arc<MarkSet>> {
         if !self.cols.index.mark.has_any_marks() {
             return None;
@@ -1841,8 +1841,8 @@ impl SuccUndo {
 }
 
 /// A root written breadth first into an empty document, op by op,
-/// straight into its change's columns and the op set's (galatea issue
-/// 2797): no op is kept once its fields are encoded.
+/// straight into its change's columns and the op set's:
+/// no op is kept once its fields are encoded.
 ///
 /// Every op is by one actor, overwrites nothing and carries no mark, as
 /// a hydrate's ops into an empty document do; `push` asserts as much.

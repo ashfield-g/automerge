@@ -83,7 +83,7 @@ fn a_deferred_load_takes_local_edits() {
     }
     assert_eq!(late.get_heads(), full.get_heads());
     assert_eq!(late.save(), full.save());
-    // A diff from the loaded heads, as Galatea's diff cursor takes one.
+    // A diff from the loaded heads.
     let before = AutoCommit::load(&bytes).unwrap().get_heads();
     let (late_heads, full_heads) = (late.get_heads(), full.get_heads());
     assert_eq!(

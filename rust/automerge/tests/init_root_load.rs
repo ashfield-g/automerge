@@ -1,6 +1,6 @@
 //! `init_root_from_hydrate` into an empty document loads the op set from
-//! the batch's own change columns and lets the commit reuse them (galatea
-//! issue 2797). The document must be exactly the one the same change gives
+//! the batch's own change columns and lets the commit reuse them.
+//! The document must be exactly the one the same change gives
 //! when applied op by op: the same save, the same heads (so the change's
 //! bytes are the ones encoding its ops afresh gives), the same reads
 //! through every index, and the same again after further edits.

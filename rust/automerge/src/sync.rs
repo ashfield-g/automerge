@@ -2644,8 +2644,7 @@ mod tests {
         panic!("no convergence in 20 rounds: {sent:?}");
     }
 
-    /// Three changes of 30 KiB each, with a budget of 32 KiB, scaled
-    /// down from Galatea's 30 MiB and 32 MiB (designs/0187).
+    /// Three changes of 30 KiB each, with a budget of 32 KiB.
     const PART: usize = 30 * 1024;
     const BUDGET: usize = 32 * 1024;
 

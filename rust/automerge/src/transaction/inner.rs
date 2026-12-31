@@ -2001,7 +2001,7 @@ impl<'h> BfsSink<'h> for BatchInsertion<'_> {
 }
 
 /// A root streamed into an empty document: each op is encoded as it is
-/// made, and none is kept (galatea issue 2797).
+/// made, and none is kept.
 struct StreamSink<'h> {
     start_op: u64,
     actor: usize,

@@ -484,8 +484,7 @@ impl AutoCommit {
 
     /// [`Automerge::text_marks_at`], at the heads this document is
     /// isolated to, if any: the marks on the character at `index` of the
-    /// text `obj`, `index` counted as [`Self::splice_text`] counts it
-    /// (galatea issue 14404).
+    /// text `obj`, `index` counted as [`Self::splice_text`] counts it.
     pub fn text_marks_at<O: AsRef<ExId>>(
         &self,
         obj: O,

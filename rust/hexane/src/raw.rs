@@ -1231,7 +1231,7 @@ mod tests {
 
     /// Puts that walk forward through loaded bytes, as a change's ops do,
     /// join the owned slab the first put made, instead of splitting the
-    /// shared slab at each and merging the pieces back (issue 2704): the
+    /// shared slab at each and merging the pieces back: the
     /// slab count stays at three while the slab has room, every
     /// boundary is a splice point, and `get` reads each value whole.
     #[test]

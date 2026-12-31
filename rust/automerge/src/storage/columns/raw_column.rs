@@ -67,8 +67,7 @@ impl<T: compression::ColumnCompression> RawColumn<T> {
             let mut deflater = flate2::bufread::DeflateEncoder::new(
                 &input[self.data.clone()],
                 // Level 2: about half level 6's time for a few percent
-                // more bytes, and any level reads back alike (galatea
-                // issue 5410).
+                // more bytes, and any level reads back alike.
                 flate2::Compression::new(2),
             );
             //This unwrap should be okay as we're reading and writing to in memory buffers

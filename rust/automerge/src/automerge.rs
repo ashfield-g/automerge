@@ -1630,7 +1630,7 @@ impl Automerge {
     /// for an object that is not a text. At the current heads they come
     /// from the text and mark indexes, where [`ReadDoc::get_marks`]
     /// walks every op before the character, and counts elements rather
-    /// than units (galatea issue 14404).
+    /// than units.
     pub fn text_marks_at<O: AsRef<ExId>>(
         &self,
         obj: O,

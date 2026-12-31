@@ -1,5 +1,5 @@
 //! `text_marks_at` reads the marks on one character of a text through
-//! the text and mark indexes (galatea issue 14404). These tests build
+//! the text and mark indexes. These tests build
 //! texts of random edits, marks, unmarks and merges, in every encoding,
 //! and compare it at every index with what `marks` says covers that
 //! index, and, where an index counts elements, with `get_marks`.
