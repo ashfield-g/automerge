@@ -572,10 +572,6 @@ impl OpValueOption {
         }
     }
 
-    fn is_none(&self) -> bool {
-        self.value().is_none()
-    }
-
     fn value(&self) -> Option<&OpValue> {
         self.0.as_ref()
     }
@@ -594,6 +590,26 @@ impl OpValueOption {
 
     fn into_value(self) -> Option<OpValue> {
         self.0
+    }
+}
+
+/// What a key or an element held, and what arrives for it, as the patches
+/// are to tell them.
+///
+/// Where the value that showed is deleted and another the document held shows
+/// instead, that one is told even though a smaller value arrives, or it is a
+/// counter that is incremented, at the same time.
+fn settle(doc: OpValueOption, change: OpValueOption) -> (Option<OpValue>, Option<OpValue>) {
+    match (doc.into_value(), change.into_value()) {
+        (Some(mut d), Some(c)) if d.replaced.is_some() && c.id <= d.id => {
+            if c.id == d.id {
+                d.value = c.value;
+            } else {
+                d.conflict = true;
+            }
+            (Some(d), None)
+        }
+        settled => settled,
     }
 }
 
@@ -619,15 +635,20 @@ impl<'a> ValueState<'a> {
             }
             _ => {
                 if doc_op.visible() {
-                    self.doc
-                        .set(doc_op.hydrate_value(self.text_encoding), doc_op.id, deleted);
+                    // A counter with what it was incremented by so far.
+                    let mut value = doc_op.hydrate_value(self.text_encoding);
+                    if let Value::Scalar(ScalarValue::Counter(c)) = &mut value {
+                        c.increment(doc_op.succ_inc().filter_map(|(_, inc)| inc).sum());
+                    }
+                    self.doc.set(value, doc_op.id, deleted);
                 }
             }
         }
     }
 
     fn do_increment(&mut self, op: &ChangeOp) {
-        if self.change.is_none() {
+        // The document's value goes on winning over a smaller one that arrives.
+        if self.change.id() < self.doc.id() {
             if let Some(id) = self.doc.id() {
                 if op.pred().contains(&id) && !self.doc.is_deleted() {
                     self.change = self.doc.clone();
@@ -679,7 +700,7 @@ impl<'a> ValueState<'a> {
         let obj = self.obj;
         let encoding = self.seq_type;
         if encoding == SequenceType::List {
-            match (self.doc.0.take(), self.change.0.take()) {
+            match settle(self.doc.take(), self.change.take()) {
                 (None, Some(c)) => log.insert(obj, index, c.value, c.id, c.conflict),
                 (Some(d), Some(c)) if d.id == c.id => {
                     let n = c.value.as_i64() - d.value.as_i64();
@@ -687,7 +708,7 @@ impl<'a> ValueState<'a> {
                         log.increment_seq(obj, index, n, c.id);
                     }
                 }
-                (Some(d), Some(c)) if c.id < d.id => {
+                (Some(d), Some(c)) if c.id < d.id && !d.deleted => {
                     log.flag_conflict(obj, &Prop::from(index));
                 }
                 (Some(d), Some(c)) => {
@@ -704,7 +725,7 @@ impl<'a> ValueState<'a> {
                 _ => {}
             }
         } else {
-            match (self.doc.0.take(), self.change.0.take()) {
+            match settle(self.doc.take(), self.change.take()) {
                 (None, Some(c)) => {
                     match c.value {
                         Value::Scalar(_) => {
@@ -809,7 +830,7 @@ impl<'a> ValueState<'a> {
         change: OpValueOption,
         log: &mut PatchLog,
     ) {
-        match (doc.into_value(), change.into_value()) {
+        match settle(doc, change) {
             (None, Some(c)) => {
                 log.put_map(obj, key, c.value, c.id, c.conflict, false);
             }
@@ -820,7 +841,7 @@ impl<'a> ValueState<'a> {
                     log.delete_map(obj, key);
                 }
             }
-            (Some(d), Some(c)) if c.id > d.id => {
+            (Some(d), Some(c)) if c.id > d.id || d.deleted => {
                 let conflict = (c.conflict && !d.conflict) || !d.deleted;
                 log.put_map(obj, key, c.value, c.id, conflict, false);
             }
