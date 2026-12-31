@@ -109,7 +109,8 @@ impl<'a> Untangler<'a> {
         for i in self.updates_stack.iter().rev() {
             self.change_ops[*i].pos = Some(self.max);
             self.change_ops[*i].subsort = self.count;
-            self.width = 0;
+            // A deletion leaves the width of a value that stays beside the
+            // one it deletes.
             if self.change_ops[*i].visible() {
                 self.width = self.change_ops[*i].width(self.seq_type, self.text_encoding);
             }
@@ -743,7 +744,8 @@ impl<'a> ValueState<'a> {
                     log.replace_seq(
                         obj,
                         index,
-                        &d.value,
+                        // What showed, where it was deleted too.
+                        d.replaced.as_ref().unwrap_or(&d.value),
                         c.value,
                         c.id,
                         conflict,
@@ -756,18 +758,25 @@ impl<'a> ValueState<'a> {
                 (Some(d), Some(_)) if !d.conflict => {
                     log.flag_conflict(obj, &Prop::from(index));
                 }
-                (Some(d), None) if d.expose => {
-                    let replaced = d
-                        .replaced
-                        .clone()
-                        .expect("exposed value must record the value it replaces");
+                // Exposed with nothing replaced, it won already: what was
+                // deleted is a value that lost, so the text is unchanged.
+                (
+                    Some(OpValue {
+                        replaced: Some(replaced),
+                        value,
+                        id,
+                        conflict,
+                        ..
+                    }),
+                    None,
+                ) => {
                     log.replace_seq(
                         obj,
                         index,
                         &replaced,
-                        d.value,
-                        d.id,
-                        d.conflict,
+                        value,
+                        id,
+                        conflict,
                         true,
                         self.seq_type,
                         self.text_encoding,
