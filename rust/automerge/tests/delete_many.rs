@@ -156,3 +156,50 @@ fn many_deleted_at_once_are_as_one_by_one_and_roll_back() {
     }
     assert!(several > 1000, "{several}");
 }
+
+/// So are those deleted from an older state, which doesn't show what was
+/// written since.
+#[test]
+fn many_deleted_at_older_heads_are_as_one_by_one() {
+    let mut several = 0;
+    for n in 0..600 {
+        let mut rng = StdRng::seed_from_u64(n);
+        let encoding = ENCODINGS[n as usize % 4];
+        let (mut at_once, text, list) = random(&mut rng, encoding);
+        let objs = (&text, &list);
+        let heads = at_once.get_heads();
+        for _ in 0..rng.random_range(1..8) {
+            edit(&mut rng, &mut at_once, objs, true);
+        }
+        let len = at_once.length(&text);
+        let at = rng.random_range(0..=len);
+        let del = rng.random_range(0..=len - at);
+        at_once.splice_text(&text, at, del as isize, "").unwrap();
+        at_once.commit();
+        let mut single = at_once.fork().with_actor(actor(1));
+        for d in [&mut at_once, &mut single] {
+            d.isolate(&heads);
+        }
+        for _ in 0..rng.random_range(1..3) {
+            let len = at_once.length(&text);
+            let at = rng.random_range(0..=len);
+            let del = rng.random_range(0..=len - at);
+            several += u32::from(del > 2);
+            at_once.splice_text(&text, at, del as isize, "").unwrap();
+            one_by_one(&mut single, &text, at, del, true);
+            let len = at_once.length(&list);
+            let at = rng.random_range(0..=len);
+            let del = rng.random_range(0..=len - at);
+            let none = std::iter::empty::<ScalarValue>();
+            at_once.splice(&list, at, del as isize, none).unwrap();
+            one_by_one(&mut single, &list, at, del, false);
+        }
+        let (x, y) = (at_once.text(&text).unwrap(), single.text(&text).unwrap());
+        assert_eq!(x, y, "{n}");
+        for d in [&mut at_once, &mut single] {
+            d.integrate();
+        }
+        assert_same(&mut at_once, &mut single, objs, n);
+    }
+    assert!(several > 400, "{several}");
+}

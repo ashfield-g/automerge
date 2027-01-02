@@ -675,6 +675,7 @@ impl OpSet {
         mut pos: usize,
     ) -> Option<usize> {
         let end = text_iter.end_pos();
+        let mut action = self.cols.action.iter();
         let mut expand = self.cols.expand.iter();
         let mut marks = self.cols.index.mark.iter();
         let mut found: Vec<(MarkIdx, usize)> = vec![];
@@ -690,7 +691,7 @@ impl OpSet {
                         // empty string scalar. Only mark ops are transparent for
                         // this scan; a visible non-mark element is a real insertion
                         // boundary.
-                        if self.get(p).is_some_and(|op| !op.is_mark()) {
+                        if action.shift_next(p..end)? != Action::Mark {
                             return found.last().map(|p| p.1);
                         }
                         let e = expand.shift_next(p..end)?;
@@ -829,6 +830,20 @@ impl OpSet {
         } else {
             self.seek_ops_by_index_slow(obj, index, seq_type, clock)
         }
+    }
+
+    /// The elements of the sequence `obj` from the op at `pos` on, each with
+    /// its visible ops, as [`Self::seek_ops_by_index`] finds them one by one
+    /// but for the index, which is not known here. `pos` must be where an
+    /// element begins or the one before it ends.
+    pub(crate) fn elements_from<'a>(
+        &'a self,
+        obj: &ObjId,
+        pos: usize,
+        clock: Option<&Clock>,
+    ) -> impl Iterator<Item = OpsFound<'a>> + 'a {
+        let end = self.scope_to_obj(obj).end;
+        OpsFoundIter::new(self.iter_range(&(pos..end)).no_marks(), clock.cloned())
     }
 
     pub(crate) fn seek_ops_by_index_slow<'a>(

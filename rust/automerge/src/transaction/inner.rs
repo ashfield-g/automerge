@@ -1021,19 +1021,34 @@ impl TransactionInner {
             0
         };
 
-        // delete `del` items: each is found in the op set as it stands, one
-        // after another, and the columns then change once for all of them
+        // delete `del` items: the first is found by its index and the others
+        // one after another behind it, in the op set as it stands, and the
+        // columns then change once for all of them
         let mut delete_index = index + inserted_width;
         let mut deleted: usize = 0;
         let first = self.pending.len();
         let mut succ: Vec<(SuccInsert, SuccKind)> = Vec::new();
         // how many of `succ` belong to each op from `first` on
         let mut links: Vec<usize> = Vec::new();
+        let mut behind = None;
         while deleted < (del as usize) {
             let at = delete_index + deleted;
-            let query = doc
-                .ops()
-                .seek_ops_by_index(&obj.id, at, seq_type, self.scope.as_ref());
+            let query = match &mut behind {
+                None => {
+                    let ops = doc.ops();
+                    let clock = self.scope.as_ref();
+                    let found = ops.seek_ops_by_index(&obj.id, at, seq_type, clock);
+                    behind = Some(ops.elements_from(&obj.id, found.end_pos, clock));
+                    found
+                }
+                Some(behind) => {
+                    let Some(mut next) = behind.next() else {
+                        break;
+                    };
+                    next.index = at;
+                    next
+                }
+            };
 
             let step = if let Some(op) = query.ops.last() {
                 op.width(seq_type, doc.text_encoding())
@@ -1042,7 +1057,9 @@ impl TransactionInner {
             };
 
             // nothing without a width is found by an index
-            debug_assert!(step > 0);
+            if step == 0 {
+                continue;
+            }
 
             // if we delete in the middle of a multi-character
             // move cursor to the next character
@@ -1052,6 +1069,7 @@ impl TransactionInner {
             }
 
             let Some(query_elemid) = query.elemid() else {
+                drop(behind);
                 self.link_deletes(doc, first, &succ, &links);
                 return Err(AutomergeError::InvalidIndex(index));
             };
@@ -1069,6 +1087,7 @@ impl TransactionInner {
 
             self.pending.push(op);
         }
+        drop(behind);
         self.link_deletes(doc, first, &succ, &links);
 
         if deleted > 0 && patch_log.is_active() {
