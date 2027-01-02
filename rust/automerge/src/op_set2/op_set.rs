@@ -617,7 +617,7 @@ impl OpSet {
             if clock.is_none() {
                 self.cols.index.text.sum_range(range.clone()) as usize
             } else {
-                self.action_value_iter(range.clone(), clock.as_ref())
+                self.action_value_top_iter(range.clone(), clock)
                     .map(|(action, value, _)| match (action, &value) {
                         (Action::Set, ScalarValue::Str(s)) => text_encoding.width(s),
                         (Action::Mark, _) => 0,
@@ -1109,21 +1109,9 @@ impl OpSet {
         self.cols.key_str.iter_range(range.clone())
     }
 
-    pub(crate) fn action_value_iter(
-        &self,
-        range: Range<usize>,
-        clock: Option<&Clock>,
-    ) -> SkipIter<ActionValueIter<'_>, VisIter<'_>> {
-        let value = self.value_iter_range(&range);
-        let action = self.action_iter_range(&range);
-        let vis = VisIter::new(self, clock, range);
-        let iter = ActionValueIter::new(action, value);
-        SkipIter::new(iter, vis)
-    }
-
-    /// Like [`Self::action_value_iter`] but yielding only each element's
-    /// top (winning, visible) op — one item per element, so a conflicted
-    /// text position contributes a single character.
+    /// The action and value of each element's top (winning, visible) op — one
+    /// item per element, so a conflicted text position contributes a single
+    /// character.
     pub(crate) fn action_value_top_iter(
         &self,
         range: Range<usize>,

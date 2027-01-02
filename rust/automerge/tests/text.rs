@@ -1021,3 +1021,32 @@ fn splicing_into_multibyte_characters() {
     // deleting in the middle of a multi-byte character will delete after
     assert_eq!(doc3.text(&text).unwrap(), "ABBBBBC");
 }
+
+/// A character two people replaced at once has one width in the text's
+/// length at past heads too, its winning value's.
+#[test]
+fn a_length_at_past_heads_counts_a_conflicted_character_once() {
+    for (encoding, length) in [
+        (TextEncoding::UnicodeCodePoint, 6),
+        (TextEncoding::Utf8CodeUnit, 7),
+        (TextEncoding::Utf16CodeUnit, 6),
+        (TextEncoding::GraphemeCluster, 6),
+    ] {
+        let mut doc = AutoCommit::new_with_encoding(encoding);
+        let text = doc.put_object(ROOT, "text", ObjType::Text).unwrap();
+        doc.splice_text(&text, 0, 0, "abc").unwrap();
+        let mut other = doc.fork();
+        doc.put(&text, 1, "widé").unwrap();
+        other.put(&text, 1, "widé").unwrap();
+        doc.merge(&mut other).unwrap();
+        assert_eq!(doc.get_all(&text, 1).unwrap().len(), 2);
+
+        let heads = doc.get_heads();
+        assert_eq!(doc.length(&text), length);
+        doc.splice_text(&text, 0, 0, "new").unwrap();
+        assert_eq!(doc.text_at(&text, &heads).unwrap(), "awidéc");
+        assert_eq!(doc.length_at(&text, &heads), length);
+        doc.isolate(&heads);
+        assert_eq!(doc.length(&text), length);
+    }
+}
